@@ -62,7 +62,7 @@ def get_cmpt_genes(cmpt_trans, trans_to_gene_id_name):
         gene_names = {'NA'}
     return gene_ids, gene_names
 
-def assign_ref_bc1(mp_fetch_set1, in_bam, scrl_ref_bcs, scrl_cand_ref_bc_seq, read_to_trans, trans_to_gene_id_name, scrl_para=scrl_para_class()): #, bc_len, bc_max_ed, umi_len, umi_max_ed):
+def assign_ref_bc1(mp_fetch_set1, in_bam, scrl_ref_bcs, scrl_cand_ref_bc_seq, read_to_trans, trans_to_gene_id_name, scrl_para=scrl_para_class(), raw_umi_stats=None): #, bc_len, bc_max_ed, umi_len, umi_max_ed):
     bu_res = []
     contig, start, end = mp_fetch_set1
     n_perfect_in_ref_reads, n_perfect_uniq_to_ref_reads, n_imperfect_in_ref_reads, n_imperfect_uniq_to_ref_reads = 0, 0, 0, 0
@@ -98,7 +98,9 @@ def assign_ref_bc1(mp_fetch_set1, in_bam, scrl_ref_bcs, scrl_cand_ref_bc_seq, re
     # UMI clustering within each bc
     # return:
     # (bc, umi, reads, cmpt_trans)
-    umi_clu_res_dict, umi_clu_res_list, umi_ed_to_top_count_dict, umi_ed_to_conn_count_dict = cu.umi_clustering(scrl_para.log_fn, read_to_trans, trans_to_gene_id_name, bu_res, scrl_para.umi_max_ed)
+    umi_clu_res_dict, umi_clu_res_list, umi_ed_to_top_count_dict, umi_ed_to_conn_count_dict = cu.umi_clustering(
+        scrl_para.log_fn, read_to_trans, trans_to_gene_id_name, bu_res,
+        scrl_para.umi_max_ed, raw_umi_stats=raw_umi_stats)
     res = [bu_reads, bc_eds, out_rs, umi_clu_res_dict, umi_clu_res_list, umi_ed_to_top_count_dict, umi_ed_to_conn_count_dict, n_perfect_in_ref_reads, n_perfect_uniq_to_ref_reads, n_imperfect_in_ref_reads, n_imperfect_uniq_to_ref_reads]
     return res, n_processed_reads
 
@@ -112,6 +114,7 @@ def assign_ref_bc(mp_fetch_set, n_total_reads, scrl_ref_bcs, scrl_cand_ref_bc_se
     bc_ed_count_dict = dd(lambda: 0) # {bc_ed: count}
     umi_ed_to_top_count_dict = dd(lambda: 0) # {to_top_ed: count}
     umi_ed_to_conn_count_dict = dd(lambda: 0) # {to_conn_ed: count}
+    raw_umi_stats = {'total_raw_umis': 0, 'clustered_raw_umis': 0}
     n_processed_reads = 0
     n_existing_stars = 0
     # percentage_processed_reads = 10 # start from 5%
@@ -131,7 +134,7 @@ def assign_ref_bc(mp_fetch_set, n_total_reads, scrl_ref_bcs, scrl_cand_ref_bc_se
                 out_res, _n_processed_reads = assign_ref_bc1(mp_fetch_set1, in_bam, 
                                                              scrl_ref_bcs, scrl_cand_ref_bc_seq, 
                                                              read_to_trans, trans_to_gene_id_name,
-                                                             scrl_para)
+                                                             scrl_para, raw_umi_stats=raw_umi_stats)
                 n_processed_reads += _n_processed_reads
                 n_existing_stars = ut.err_log_progress_star(scrl_para.log_fn, n_total_reads, n_processed_reads, n_existing_stars)
                 bu_reads, bc_eds, out_rs, umi_clu_res_dict, umi_clu_res_list, sub_umi_ed_to_top_count_dict, sub_umi_ed_to_conn_count_dict, sub_n_perfect_in_ref_reads, sub_n_perfect_uniq_to_ref_reads, sub_n_imperfect_in_ref_reads, sub_n_imperfect_uniq_to_ref_reads = out_res
@@ -169,7 +172,7 @@ def assign_ref_bc(mp_fetch_set, n_total_reads, scrl_ref_bcs, scrl_cand_ref_bc_se
                 for umi_ed, count in sub_umi_ed_to_conn_count_dict.items():
                     umi_ed_to_conn_count_dict[umi_ed] += count
     n_total_assigned_reads = n_perfect_in_ref_reads + n_perfect_uniq_to_ref_reads + n_imperfect_in_ref_reads + n_imperfect_uniq_to_ref_reads
-    assign_ratio = '(%.1f%%)' % (n_total_assigned_reads / n_total_reads * 100)
+    assign_ratio = '(%.1f%%)' % (n_total_assigned_reads / n_total_reads * 100 if n_total_reads else 0.0)
     bc_ed_count_str = '\n'.join(['%21d : %d (%.1f%%)' % (k, v, v/n_total_reads*100) for k, v in sorted(bc_ed_count_dict.items())])
     umi_ed_to_top_count_str = '\n'.join(['%21d : %d (%.1f%%)' % (k, v, v/n_total_reads*100) for k, v in sorted(umi_ed_to_top_count_dict.items())])
     umi_ed_to_conn_count_str = '\n'.join(['%21d : %d (%.1f%%)' % (k, v, v/n_total_reads*100) for k, v in sorted(umi_ed_to_conn_count_dict.items())])
@@ -180,6 +183,8 @@ f'''Total mapped reads        : {n_total_reads}
 Total cell barcodes       : {len(scrl_ref_bcs)}
 Barcode-called reads      : {n_total_assigned_reads} {assign_ratio}
 Barcode edit distance     : read count\n{bc_ed_count_str}
+Total raw UMIs            : {raw_umi_stats['total_raw_umis']}
+Raw UMIs clustered        : {raw_umi_stats['clustered_raw_umis']}
 UMI edit distance to rep. : read count\n{umi_ed_to_top_count_str}
 UMI edit distance to par. : read count\n{umi_ed_to_conn_count_str}
 ''')

@@ -216,8 +216,10 @@ def assign_bc_from_tsv(tsv_fn, ref_bcs, cand_ref_bc_seq,
                 bc_eds[qname]         = bc_ed
                 read_to_splice[qname] = 'Y' if ts_tag != '.' else 'N'
 
+    raw_umi_stats = {}
     umi_clu_res_dict, umi_clu_res_list, _umi_ed_to_top_count_dict, _umi_ed_to_conn_count_dict = umi_clustering(
-        log_fn, read_to_trans, trans_to_gene_id_name, bu_res, umi_max_ed)
+        log_fn, read_to_trans, trans_to_gene_id_name, bu_res, umi_max_ed,
+        raw_umi_stats=raw_umi_stats)
 
     n_assigned = (n_perfect_in_ref + n_perfect_uniq_to_ref
                   + n_imperfect_in_ref + n_imperfect_uniq_to_ref)
@@ -225,6 +227,10 @@ def assign_bc_from_tsv(tsv_fn, ref_bcs, cand_ref_bc_seq,
         str='[{}] total={}, assigned={} ({:.1f}%)'.format(
             os.path.basename(tsv_fn), n_total, n_assigned,
             100.0 * n_assigned / n_total if n_total else 0.0))
+    err_log_format_time(log_fn, str=(
+        'Total raw UMIs            : {}\n'
+        'Raw UMIs clustered        : {}'.format(
+            raw_umi_stats['total_raw_umis'], raw_umi_stats['clustered_raw_umis'])))
 
     with open(out_bc_umi_fn, 'w') as out_fp:
         out_fp.write(BC_UMI_HEADER)

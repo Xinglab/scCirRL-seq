@@ -186,7 +186,17 @@ def get_cmpt_genes(cmpt_trans, trans_to_gene_id_name):
 # res: {read_id: [bc, umi, cmpt_trans, cmpt_gene_id, cmpt_gene_names, to_top_ed, to_conn_ed]}
 # to_top_ed : edit distance between a read's raw UMI and its cluster's representative UMI
 # to_conn_ed: edit distance between a read's raw UMI and its directly connected node's UMI
-def umi_clustering(log_fn, read_to_trans, trans_to_gene_id_name, bu_res, umi_max_ed):
+def umi_clustering(log_fn, read_to_trans, trans_to_gene_id_name, bu_res, umi_max_ed,
+                   raw_umi_stats=None):
+    """Cluster reads and optionally accumulate distinct raw UMI counts.
+
+    Counts are summed within clusters. The clustered count includes every
+    distinct sequence, including the representative, in clusters with >=2
+    distinct raw UMIs. The optional dictionary accumulates across calls.
+    """
+    if raw_umi_stats is not None:
+        raw_umi_stats.setdefault('total_raw_umis', 0)
+        raw_umi_stats.setdefault('clustered_raw_umis', 0)
     if len(bu_res) == 0:
         return {}, {}, {}, {}
     umi_clu_res_dict = dict()
@@ -211,6 +221,14 @@ def umi_clustering(log_fn, read_to_trans, trans_to_gene_id_name, bu_res, umi_max
             top_id = node.top_id
             if top_id == node_id:  # only output top_id node
                 umi = umi_network_graph[top_id].umi
+                if raw_umi_stats is not None:
+                    # One sequence can have multiple transcript-specific graph nodes.
+                    raw_umis = {umi}
+                    raw_umis.update(umi_network_graph[i].umi for i in node.son_ids)
+                    raw_umi_count = len(raw_umis)
+                    raw_umi_stats['total_raw_umis'] += raw_umi_count
+                    if raw_umi_count > 1:
+                        raw_umi_stats['clustered_raw_umis'] += raw_umi_count
                 cmpt_trans = node.cmpt_trans
                 cmpt_gene_id, cmpt_gene_names = get_cmpt_genes(cmpt_trans, trans_to_gene_id_name)
                 read_to_eds = get_cluster_reads_and_eds(umi_network_graph[top_id], umi_network_graph)
